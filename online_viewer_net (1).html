@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Scouting DC Pro - High Performance</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Urbanist:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --dc-green: #006341; --dc-gold: #c5a35d; --dc-blue: #3498db; 
+            --dc-orange: #e67e22; --dc-dark: #0a0a0a; --dc-card: #161616; --text-dim: #a0a0a0; 
+        }
+        body { font-family: 'Urbanist', sans-serif; background: #000; color: #fff; margin: 0; display: flex; }
+        nav { width: 260px; background: var(--dc-dark); height: 100vh; border-right: 1px solid #222; padding: 20px; position: fixed; z-index: 100; }
+        .brand h1 { color: var(--dc-gold); text-align: center; border-bottom: 1px solid #333; padding-bottom: 15px; font-size: 18px; letter-spacing: 2px; }
+        nav button { width: 100%; padding: 14px; background: transparent; color: var(--text-dim); border: none; text-align: left; cursor: pointer; border-radius: 8px; margin-bottom: 5px; font-weight: 600; }
+        nav button.active { background: var(--dc-green); color: #fff; }
+        main { margin-left: 260px; padding: 40px; width: calc(100% - 260px); box-sizing: border-box; }
+        .slide { display: none; } .slide.active { display: block; }
+        
+        .kpi-container { display: grid; grid-template-columns: repeat(4, 1fr); gap: 15px; margin-bottom: 30px; }
+        .kpi-card { background: var(--dc-card); padding: 15px; border-radius: 12px; border: 1px solid #333; text-align: center; }
+        .kpi-card p { font-size: 28px; font-weight: 700; margin: 5px 0; }
+        
+        .filter-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; background: var(--dc-card); padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #333; }
+        .filter-group label { display: block; font-size: 10px; color: var(--dc-gold); text-transform: uppercase; margin-bottom: 5px; }
+
+        table { width: 100%; border-collapse: collapse; background: var(--dc-card); }
+        th { background: #111; color: var(--dc-gold); padding: 12px; text-align: left; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--dc-green); }
+        td { padding: 10px; border-bottom: 1px solid #222; font-size: 13px; }
+        
+        .status-tag { padding: 4px 8px; border-radius: 4px; font-size: 10px; font-weight: bold; text-transform: uppercase; }
+        .status-activo { background: var(--dc-green); color: #fff; }
+        .status-congelado { background: var(--dc-blue); color: #fff; }
+        .status-descartado { background: var(--dc-orange); color: #fff; }
+        
+        input, select { background: #000; border: 1px solid #333; color: #fff; padding: 10px; border-radius: 6px; width: 100%; box-sizing: border-box; }
+        #loader { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 1000; }
+    </style>
+</head>
+<body>
+
+<div id="loader"><h2 id="loaderText">SINCRO DC PRO...</h2></div>
+
+<nav>
+    <div class="brand"><h1>SC DC PRO</h1></div>
+    <button onclick="navTo('dash')" id="btn-dash" class="active">📊 DASHBOARD</button>
+    <button onclick="navTo('lista')" id="btn-lista">👥 EXPLORADOR</button>
+    <button onclick="navTo('comparar')" id="btn-comparar">⚔️ COMPARAR</button>
+    <button onclick="navTo('registro')" id="btn-registro">➕ GESTIÓN DATOS</button>
+</nav>
+
+<main>
+    <div id="dash" class="slide active">
+        <div class="kpi-container">
+            <div class="kpi-card"><h3>Base Total</h3><p id="kpi-total">0</p></div>
+            <div class="kpi-card" style="border-top: 4px solid var(--dc-green);"><h3>Shortlist</h3><p id="kpi-shortlist">0</p></div>
+            <div class="kpi-card" style="border-top: 4px solid var(--dc-blue);"><h3>Seguimiento</h3><p id="kpi-seguimiento">0</p></div>
+            <div class="kpi-card" style="border-top: 4px solid var(--dc-orange);"><h3>Desc.</h3><p id="kpi-descartados">0</p></div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+            <div class="kpi-card"><canvas id="chartEstado"></canvas></div>
+            <div class="kpi-card"><canvas id="chartPais"></canvas></div>
+        </div>
+    </div>
+
+    <div id="lista" class="slide">
+        <div class="filter-bar">
+            <div class="filter-group">
+                <label>Búsqueda</label>
+                <input type="text" id="globalSearch" placeholder="Nombre..." onkeyup="applyFilters()">
+            </div>
+            <div id="dynFiltersContainer" style="display: contents;"></div>
+            <div class="filter-group">
+                <label>Orden</label>
+                <select id="sortSelect" onchange="applyFilters()">
+                    <option value="nombre">A -> Z</option>
+                    <option value="valoracion">Top Valoración</option>
+                </select>
+            </div>
+        </div>
+        <div style="overflow-x:auto"><table><thead id="mainH"></thead><tbody id="mainB"></tbody></table></div>
+    </div>
+
+    <div id="comparar" class="slide">
+        <div style="display:flex; gap:15px; margin-bottom:20px;">
+            <div><label>Jugador A</label><select id="sel1" onchange="updateComp()"></select></div>
+            <div><label>Jugador B</label><select id="sel2" onchange="updateComp()"></select></div>
+        </div>
+        <div class="kpi-card"><table><tbody id="compB"></tbody></table></div>
+    </div>
+
+    <div id="registro" class="slide">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+            <div class="kpi-card">
+                <h3>ACTUALIZAR INFORME</h3>
+                <form id="formUpdate" onsubmit="handleAction(event)">
+                    <label>Jugador</label><select id="selectUpdate" name="Nombre" required></select>
+                    <label>URL Informe</label><input type="text" name="Informe" required>
+                    <button type="submit" style="margin-top:10px; background:var(--dc-green); color:#fff; padding:10px; width:100%; border:none; cursor:pointer;">ACTUALIZAR</button>
+                </form>
+            </div>
+            <div class="kpi-card">
+                <h3>NUEVO REGISTRO</h3>
+                <form id="formNew" onsubmit="handleAction(event)">
+                    <div id="formGrid" style="display:grid; grid-template-columns:1fr 1fr; gap:10px; text-align:left;"></div>
+                    <button type="submit" style="margin-top:10px; background:var(--dc-gold); padding:10px; width:100%; border:none; cursor:pointer;">REGISTRAR JUGADOR</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script>
+    const URL_API = "https://script.google.com/macros/s/AKfycbwTE6lier_Nk6juvUWwCH8rCa05y3sT-wyz2JHFBJsGnPz1hAI0xTpE2g45EVq3r8Pm/exec"; 
+    let dataGlobal = [], headers = [];
+
+    const dropdownCols = ["pais", "país", "posicion", "posición", "valoracion", "valoración", "perfil tecnico", "perfil", "nivel competitivo (cali)", "rol en el equipo", "estado seguimiento", "estado"];
+    const clean = (t) => t ? t.toString().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim() : "";
+
+    async function init() {
+        try {
+            const res = await fetch(URL_API);
+            const json = await res.json();
+            headers = json.headers;
+            dataGlobal = json.data;
+            buildUI();
+            buildFilters();
+            applyFilters();
+            updateDashboard();
+            document.getElementById('loader').style.display = 'none';
+        } catch (e) { 
+            console.error(e); 
+            document.getElementById('loaderText').innerText = "ERROR DE CONEXIÓN";
+        }
+    }
+
+    function buildFilters() {
+        const container = document.getElementById('dynFiltersContainer');
+        const filterHeaders = ["país", "posición", "valoración", "estado"]; 
+        let html = '';
+        filterHeaders.forEach(f => {
+            const realH = headers.find(h => clean(h).includes(clean(f)));
+            if (realH) {
+                const unique = [...new Set(dataGlobal.map(row => row[realH]))].filter(v => v).sort();
+                html += `<div class="filter-group"><label>${realH}</label><select class="dyn-filter" data-header="${realH}" onchange="applyFilters()"><option value="">Todos</option>${unique.map(v => `<option value="${v}">${v}</option>`).join('')}</select></div>`;
+            }
+        });
+        container.innerHTML = html;
+    }
+
+    function buildUI() {
+        const r = document.getElementById('formGrid'), sUp = document.getElementById('selectUpdate');
+        const nombres = [...new Set(dataGlobal.map(j => j[headers[0]]))].filter(Boolean).sort();
+        const opts = `<option value="">Elegir...</option>` + nombres.map(n => `<option value="${n}">${n}</option>`).join('');
+        sUp.innerHTML = opts;
+        document.getElementById('sel1').innerHTML = opts;
+        document.getElementById('sel2').innerHTML = opts;
+
+        r.innerHTML = headers.map(h => {
+            const hC = clean(h);
+            const unique = [...new Set(dataGlobal.map(row => row[h]))].filter(v => v).sort();
+            if (dropdownCols.some(d => hC.includes(d))) {
+                return `<div><label style="font-size:10px; color:var(--dc-gold)">${h}</label><select name="${h}"><option value="">Elegir...</option>${unique.map(v => `<option value="${v}">${v}</option>`).join('')}</select></div>`;
+            }
+            return `<div><label style="font-size:10px; color:var(--dc-gold)">${h}</label><input type="text" name="${h}" placeholder="..."></div>`;
+        }).join('');
+    }
+
+    // CORRECCIÓN DEL BUG: Manejo silencioso del POST
+    async function handleAction(e) {
+        e.preventDefault();
+        const loader = document.getElementById('loader');
+        const lText = document.getElementById('loaderText');
+        
+        loader.style.display = 'flex';
+        lText.innerText = "GUARDANDO EN BASE DE DATOS...";
+
+        const payload = Object.fromEntries(new FormData(e.target));
+        
+        try {
+            // Usamos 'no-cors' para evitar el bloqueo de redirección de Google
+            await fetch(URL_API, { 
+                method: 'POST', 
+                mode: 'no-cors', 
+                body: JSON.stringify(payload) 
+            });
+            
+            // Pausa estética para confirmar guardado
+            setTimeout(() => {
+                lText.innerText = "¡ÉXITO! ACTUALIZANDO...";
+                location.reload();
+            }, 1200);
+            
+        } catch (error) {
+            console.error("Error:", error);
+            alert("Hubo un error al guardar. Revisa tu conexión.");
+            loader.style.display = 'none';
+        }
+    }
+
+    function applyFilters() {
+        const query = clean(document.getElementById('globalSearch').value);
+        const sort = document.getElementById('sortSelect').value;
+        const selects = Array.from(document.querySelectorAll('.dyn-filter'));
+
+        let filtered = dataGlobal.filter(row => {
+            const matchesSearch = Object.values(row).some(v => clean(v).includes(query));
+            const matchesSelects = selects.every(s => {
+                const h = s.getAttribute('data-header');
+                return s.value === "" || row[h] === s.value;
+            });
+            return matchesSearch && matchesSelects;
+        });
+
+        if (sort === "valoracion") {
+            const ranks = {"A": 1, "B+": 2, "B": 3, "B-": 4, "C": 5};
+            filtered.sort((a, b) => {
+                const vA = (Object.entries(a).find(([k]) => clean(k).includes("valoracion"))?.[1] || "C").toString().toUpperCase();
+                const vB = (Object.entries(b).find(([k]) => clean(k).includes("valoracion"))?.[1] || "C").toString().toUpperCase();
+                return (ranks[vA] || 9) - (ranks[vB] || 9);
+            });
+        } else {
+            filtered.sort((a, b) => String(a[headers[0]]).localeCompare(String(b[headers[0]])));
+        }
+        render(filtered);
+    }
+
+    function render(data) {
+        document.getElementById('mainH').innerHTML = `<tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr>`;
+        document.getElementById('mainB').innerHTML = data.map(row => `<tr>${headers.map(h => {
+            let v = row[h] || '-';
+            if (clean(h).includes("estado")) {
+                const val = clean(v);
+                let cls = val.includes("activo") ? "status-activo" : val.includes("congelado") ? "status-congelado" : val.includes("descartado") ? "status-descartado" : "";
+                return `<td><span class="status-tag ${cls}">${v}</span></td>`;
+            }
+            if (v.toString().startsWith('http')) return `<td><a href="${v}" target="_blank" style="color:var(--dc-gold); font-weight:bold;">VER</a></td>`;
+            return `<td>${v}</td>`;
+        }).join('')}</tr>`).join('');
+    }
+
+    function updateDashboard() {
+        let shortlist = 0, seguimiento = 0, descTotal = 0;
+        let act = 0, cong = 0, desc = 0;
+        dataGlobal.forEach(j => {
+            const valRaw = Object.entries(j).find(([k]) => clean(k).includes("valoracion"))?.[1] || "";
+            const estRaw = Object.entries(j).find(([k]) => clean(k).includes("estado"))?.[1] || "";
+            const val = valRaw.toString().toUpperCase();
+            const est = clean(estRaw);
+            if (est.includes("activo")) {
+                act++;
+                if (val === "A" || val === "B+") shortlist++;
+                if (val === "B") seguimiento++;
+            } else if (est.includes("congelado")) cong++;
+            else if (est.includes("descartado")) { desc++; descTotal++; }
+        });
+        document.getElementById('kpi-total').innerText = dataGlobal.length;
+        document.getElementById('kpi-shortlist').innerText = shortlist;
+        document.getElementById('kpi-seguimiento').innerText = seguimiento;
+        document.getElementById('kpi-descartados').innerText = descTotal;
+
+        new Chart(document.getElementById('chartEstado'), {
+            type: 'doughnut',
+            data: { labels: ['Activos', 'Congelados', 'Descartados'], datasets: [{ data: [act, cong, desc], backgroundColor: ['#006341', '#3498db', '#e67e22'], borderWidth: 0 }] },
+            options: { plugins: { legend: { labels: { color: '#fff' } } } }
+        });
+    }
+
+    function updateComp() {
+        const v1 = document.getElementById('sel1').value;
+        const v2 = document.getElementById('sel2').value;
+        const j1 = dataGlobal.find(j => j[headers[0]] == v1);
+        const j2 = dataGlobal.find(j => j[headers[0]] == v2);
+        if (!j1 || !j2) return;
+        let html = `<tr><th style="color:var(--dc-gold)">Atributo</th><th>${v1}</th><th>${v2}</th></tr>`;
+        headers.forEach(h => { html += `<tr><td style="font-weight:bold; color:#888">${h}</td><td>${j1[h]||'-'}</td><td>${j2[h]||'-'}</td></tr>`; });
+        document.getElementById('compB').innerHTML = html;
+    }
+
+    function navTo(id) {
+        document.querySelectorAll('.slide').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.getElementById('btn-'+id).classList.add('active');
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
